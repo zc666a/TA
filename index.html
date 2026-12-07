@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>暖心提示 · 满屏动态卡片</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #ffdde7;
+    font-family: -apple-system, "PingFang SC", "Microsoft Yahei", sans-serif;
+  }
+
+  /* 满屏容器，不加 max-width，铺满整个视口 */
+  #wall {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* 外层：定位 + 入场动画 */
+  .slot {
+    position: absolute;
+    animation: enter .8s cubic-bezier(.22,.9,.28,1) both;
+  }
+  @keyframes enter {
+    from { opacity: 0; transform: translateY(22px) scale(.95); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  /* 内层：持续漂浮 */
+  .card {
+    padding: 10px 15px 10px 13px;
+    border-radius: 13px;
+    box-shadow: 0 5px 16px rgba(80,70,90,.13);
+    font-size: clamp(15px, 4.2vw, 21px);
+    color: #3a3a3a;
+    white-space: nowrap;
+    animation: drift 7s ease-in-out infinite;
+    will-change: transform;
+  }
+  @keyframes drift {
+    0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); }
+    50%      { transform: translateY(-8px) rotate(calc(var(--r, 0deg) * -.6)); }
+  }
+
+  .card .tag {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: clamp(11px, 3vw, 14px);
+    color: #9a9a9a;
+    margin-bottom: 3px;
+  }
+  .card .heart {
+    color: #ff5c8a;
+    display: inline-block;
+    animation: beat 2.4s ease-in-out infinite;
+  }
+  @keyframes beat {
+    0%, 100% { transform: scale(1); }
+    45%      { transform: scale(1.2); }
+  }
+  .card .text { display: block; }
+
+  /* 逐字弹出：每个字按序号依次回弹出现 */
+  .card .ch {
+    display: inline-block;
+    opacity: 0;
+    animation: pop .55s cubic-bezier(.34,1.56,.64,1) forwards;
+    animation-delay: calc(var(--i) * 0.08s + .15s);
+    will-change: transform;
+  }
+  @keyframes pop {
+    0%   { opacity: 0; transform: scale(0) translateY(12px); }
+    60%  { opacity: 1; transform: scale(1.18) translateY(-2px); }
+    100% { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  c1 { background: #fff0e8; }
+  .c2 { background: #ffe9ef; }
+  .c3 { background: #ffe5da; }
+  .c4 { background: #ffdfea; }
+  .c5 { background: #ffd7cc; }
+  .c6 { background: #ffcedf; }
+  .c7 { background: #ffc6c0; }
+</style>
+</head>
+<body>
+<div id="wall"></div>
+
+<script>
+  // ===== 文案池，想改内容就改这里 =====
+  var TEXTS = [
+      "好好享受生活",
+      "按时吃饭",
+      "愿你一直保有热爱与欢喜",
+      "学业顺利，少些苦恼",
+      "别老哭，你个小哭包",
+      "愿你以后一直被真心对待",
+      "别再遇到我这样的人了",
+      "好好爱自己，对自己好一点",
+      "不要因我去烦恼",
+      "多做让自己舒心的事",
+      "遇事不恼",
+      "永远拥有选择的底气",
+      "多欣赏美好的人生美景",
+      "远离烂人",
+      "记得常常给自己留快乐",
+      "答应我一定要幸福",
+      "养好身体，别伤害自己",
+      "祝你和你的同频人一直好好的",
+      "永远真诚挚爱",
+      "多为自己着想",
+      "愿你拥有满满的安全感",
+      "随心而行，自在从容",
+      "四级顺利",
+      "愿好运一直偏向于你",
+      "六级也顺利",
+      "专英一遍过",
+      "大胆去拥抱生活",
+      "好好吃饭，好好生活",
+    "照顾好自己",
+      "一定要幸福啊",
+      "我爱你",
+    "好好爱自己",
+    "天冷了，多穿点",
+      "事事轻松",
+      "对不起，是我辜负了你",
+    "要多喝水",
+    "少熬夜",
+    "期待下一次见面",
+    "早点休息",
+    "要相信自己噢",
+    "今天也要开心",
+    "你真的于我而言很好很好",
+    "别把我的事情怪在你自己身上",
+    "早安，午安，晚安",
+      "我不会再画饼了呢",
+    "平安喜乐",
+    "不要讨厌我",
+    "天天开心",
+    "照顾好自己",
+    "别给自己太大压力",
+    "我从未怪你怪你",
+    "多笑一笑",
+    "少些烦恼",
+    "惊喜在后面",
+    "未来可期",
+    "后会有期",
+  ];
+
+  var COLORS = ["c1", "c2", "c3", "c4", "c5","c6","c7"];
+  var wall = document.getElementById("wall");
+
+  function rand(min, max) {
+    return min + Math.random() * (max - min);
+  }
+
+  // 生成铺满全屏的卡片
+  function build() {
+    wall.innerHTML = "";
+
+    var H = window.innerHeight;
+    var W = window.innerWidth;
+    var isPhone = W < 520;
+
+    // 行高：手机更密一点
+    var rowH = isPhone ? 30 : 45;
+    var rows = Math.ceil(H / rowH) + 3;
+
+    var ti = 0;
+    var nodeIndex = 0;
+
+    for (var r = 0; r < rows; r++) {
+      // 竖向：从屏幕顶部上方开始，往下铺，最后溢出一部分
+      var topPx = -30 + r * rowH;
+
+      // 每行 1~2 张卡片，覆盖左中右
+      var count = Math.random() < 0.6 ? 2 : 1;
+
+      for (var k = 0; k < count; k++) {
+        var slot = document.createElement("div");
+        slot.className = "slot";
+
+        // 横向：允许负值，让卡片溢出左右边缘
+        var leftPct;
+        if (count === 1) {
+          leftPct = rand(8, 42);
+        } else {
+          leftPct = k === 0 ? rand(0, 20) : rand(18, 45);
+        }
+
+        slot.style.top = topPx + (k === 1 ? rand(-6, 10) : 0) + "px";
+        slot.style.left = leftPct + "%";
+        slot.style.animationDelay = (nodeIndex * 0.09) + "s";
+
+        var card = document.createElement("div");
+        card.className = "card " + COLORS[Math.floor(Math.random() * COLORS.length)];
+
+        var rot = rand(-2.5, 2.5).toFixed(2);
+        card.style.setProperty("--r", rot + "deg");
+        card.style.animationDelay = rand(0, 3).toFixed(2) + "s";
+        card.style.animationDuration = rand(6, 9).toFixed(1) + "s";
+
+        var tag = document.createElement("span");
+        tag.className = "tag";
+        tag.innerHTML = '<span class="heart">💛</span>提示';
+
+        var text = document.createElement("span");
+        text.className = "text";
+        var sentence = TEXTS[ti % TEXTS.length];
+        ti++;
+        // 逐字拆分，便于逐个弹性弹出
+        for (var ci = 0; ci < sentence.length; ci++) {
+          var ch = document.createElement("span");
+          ch.className = "ch";
+          ch.style.setProperty("--i", ci);
+          ch.textContent = sentence[ci];
+          text.appendChild(ch);
+        }
+
+        card.appendChild(tag);
+        card.appendChild(text);
+        slot.appendChild(card);
+        wall.appendChild(slot);
+
+        nodeIndex++;
+      }
+    }
+  }
+
+  build();
+
+  // 窗口尺寸变化时重新铺满
+  var timer = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(timer);
+    timer = setTimeout(build, 200);
+  });
+</script>
+</body>
+</html>
